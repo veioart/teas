@@ -1,0 +1,59 @@
+# VeioArt — mantém o Supabase acordado e (opcional) faz backup.
+# Roda a cada 3 dias e pode ser disparado à mão em Actions > Run workflow.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL       https://wvomfewqtanflbzlofgo.supabase.co   (obrigatório)
+#   SUPABASE_KEY       a chave sb_publishable_...                   (obrigatório)
+#   SUPABASE_DB_URL    Supabase > Connect > Session pooler (URI)    (opcional: liga o backup)
+name: Supabase keep-alive e backup
+on:
+  schedule:
+    - cron: '17 12 */3 * *'   # a cada 3 dias, 09h17 de Recife
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulta no banco (conta como atividade)
+        run: |
+          code=$(curl -s -o /tmp/r.json -w '%{http_code}' \
+            "$SUPABASE_URL/rest/v1/categorias?select=id&limit=1" -H "apikey: $SUPABASE_KEY")
+          echo "HTTP $code"; cat /tmp/r.json; echo
+          test "$code" = "200"
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+
+  backup:
+    runs-on: ubuntu-latest
+    needs: keep-alive
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Sem SUPABASE_DB_URL, backup desligado
+        if: env.DB_URL == ''
+        run: echo "Backup pulado (secret SUPABASE_DB_URL não configurado)."
+      - uses: actions/checkout@v4
+        if: env.DB_URL != ''
+      - uses: supabase/setup-cli@v1
+        if: env.DB_URL != ''
+        with:
+          version: latest
+      - name: Exportar banco
+        if: env.DB_URL != ''
+        run: |
+          mkdir -p backups
+          D=$(date -u +%F)
+          supabase db dump --db-url "$DB_URL" -f "backups/$D-estrutura.sql"
+          supabase db dump --db-url "$DB_URL" --data-only -f "backups/$D-dados.sql"
+          ls backups/*-dados.sql | sort | head -n -30 | while read f; do rm -f "$f" "${f%-dados.sql}-estrutura.sql"; done
+      - name: Salvar no repositório
+        if: env.DB_URL != ''
+        run: |
+          git config user.name "backup-bot"
+          git config user.email "backup-bot@users.noreply.github.com"
+          git add -A backups
+          git diff --cached --quiet || git commit -m "backup $(date -u +%F)"
+          git push
