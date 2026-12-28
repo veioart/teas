@@ -1,8 +1,6 @@
 # VeioArt — mantém o Supabase acordado (plano gratuito pausa após 7 dias sem uso).
 # Caminho no repositório: .github/workflows/keep-alive.yml
-# Secrets (Settings > Secrets and variables > Actions):
-#   SUPABASE_URL = https://wvomfewqtanflbzlofgo.supabase.co
-#   SUPABASE_KEY = sb_publishable_tu9FZzJyYpL4zrxvGaBDhQ_RqQnpnlI
+# URL e chave abaixo são públicas (as mesmas do index.html); não precisa de secret.
 name: Supabase keep-alive
 on:
   schedule:
@@ -21,8 +19,8 @@ jobs:
           echo "HTTP $code"; cat r.json; echo
           test "$code" = "200"
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_URL: https://wvomfewqtanflbzlofgo.supabase.co
+          SUPABASE_KEY: sb_publishable_tu9FZzJyYpL4zrxvGaBDhQ_RqQnpnlI
       # GitHub desliga agendamentos em repositório público após 60 dias sem atividade.
       # Este commit a cada execução mantém o repositório ativo.
       - uses: actions/checkout@v4
